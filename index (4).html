@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Buồng Tối — AI Studio</title>
+<style>
+  :root{
+    --ink: #14120f;
+    --ink-2: #1c1a15;
+    --paper: #ece7d9;
+    --safelight: #d98a3d;
+    --safelight-dim: #8a5a28;
+    --phosphor: #6fae7c;
+    --line: #3a352b;
+    --mono: 'JetBrains Mono', 'Courier New', monospace;
+    --display: 'Fraunces', Georgia, serif;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;700&display=swap');
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: var(--mono);
+    min-height: 100vh;
+  }
+
+  /* film-grain texture overlay */
+  .grain {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0.05;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    z-index: 999;
+  }
+
+  header {
+    padding: 48px 32px 24px;
+    border-bottom: 1px solid var(--line);
+    max-width: 1100px; margin: 0 auto;
+  }
+  .eyebrow {
+    color: var(--safelight); font-size: 12px; letter-spacing: 0.18em;
+    text-transform: uppercase; margin-bottom: 10px;
+  }
+  h1 {
+    font-family: var(--display); font-weight: 700; font-size: clamp(32px, 5vw, 56px);
+    margin: 0 0 8px; color: var(--paper); letter-spacing: -0.01em;
+  }
+  .sub { color: #9a9584; font-size: 14px; max-width: 560px; line-height: 1.6; }
+
+  main { max-width: 1100px; margin: 0 auto; padding: 32px; display: grid; grid-template-columns: 340px 1fr; gap: 32px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--ink-2); border: 1px solid var(--line); border-radius: 4px; padding: 24px;
+  }
+  .field { margin-bottom: 18px; }
+  label {
+    display: block; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--safelight); margin-bottom: 8px;
+  }
+  textarea, input, select {
+    width: 100%; background: var(--ink); border: 1px solid var(--line); color: var(--paper);
+    font-family: var(--mono); font-size: 13px; padding: 10px 12px; border-radius: 2px;
+    resize: vertical;
+  }
+  textarea:focus, input:focus, select:focus { outline: 1px solid var(--safelight); border-color: var(--safelight); }
+  textarea { min-height: 90px; }
+
+  .tabs { display: flex; gap: 2px; margin-bottom: 20px; }
+  .tab {
+    flex: 1; padding: 10px; text-align: center; background: var(--ink); border: 1px solid var(--line);
+    cursor: pointer; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #7a7566;
+  }
+  .tab.active { color: var(--safelight); border-color: var(--safelight-dim); background: #201c14; }
+
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  button.generate {
+    width: 100%; margin-top: 8px; padding: 14px; background: var(--safelight); color: var(--ink);
+    border: none; font-family: var(--mono); font-weight: 700; font-size: 13px; letter-spacing: 0.08em;
+    text-transform: uppercase; cursor: pointer; border-radius: 2px;
+  }
+  button.generate:hover { background: #e59a4f; }
+  button.generate:disabled { background: var(--safelight-dim); cursor: not-allowed; color: #444; }
+
+  .status { font-size: 11px; color: var(--phosphor); margin-top: 10px; min-height: 16px; }
+
+  .stage {
+    background: var(--ink-2); border: 1px solid var(--line); border-radius: 4px;
+    display: flex; align-items: center; justify-content: center; min-height: 420px;
+    position: relative; overflow: hidden;
+  }
+  .stage img, .stage video { max-width: 100%; max-height: 560px; display: block; }
+  .placeholder { color: #55503f; font-size: 13px; text-align: center; padding: 40px; line-height: 1.8; }
+  .placeholder .num { font-family: var(--display); font-size: 40px; color: var(--line); display: block; margin-bottom: 12px; }
+
+  /* Bấm "generate" -> ảnh xuất hiện từ noise -> nét dần, mô phỏng quá trình diffusion */
+  .developing { animation: develop 1.4s ease-out; }
+  @keyframes develop {
+    0% { filter: blur(18px) contrast(0.5) brightness(1.6); opacity: 0.3; }
+    100% { filter: blur(0) contrast(1) brightness(1); opacity: 1; }
+  }
+
+  .download-link {
+    display: inline-block; margin-top: 14px; color: var(--safelight); font-size: 12px;
+    text-decoration: none; border-bottom: 1px solid var(--safelight-dim);
+  }
+
+  .conn { padding: 32px; max-width: 1100px; margin: 0 auto; }
+  .conn .field { max-width: 480px; }
+  .conn-status { font-size: 11px; margin-top: 6px; }
+  .conn-status.ok { color: var(--phosphor); }
+  .conn-status.bad { color: #c0644a; }
+</style>
+</head>
+<body>
+<div class="grain"></div>
+
+<header>
+  <div class="eyebrow">Cuộn 01 — Phòng tối kỹ thuật số</div>
+  <h1>Buồng Tối</h1>
+  <p class="sub">Nhập một ý tưởng, để ánh sáng an toàn xử lý nó thành ảnh hoặc một đoạn phim ngắn. Mỗi lượt tạo là một tấm phim được rửa từ nhiễu.</p>
+</header>
+
+<section class="conn">
+  <div class="field">
+    <label>Backend URL (link ngrok từ Colab)</label>
+    <input id="backendUrl" type="text" placeholder="https://xxxx-xx-xx-xxx.ngrok-free.app" />
+  </div>
+  <div id="connStatus" class="conn-status">Chưa kết nối — dán URL từ Colab rồi bấm ra ngoài ô input để kiểm tra.</div>
+</section>
+
+<main>
+  <div class="panel">
+    <div class="tabs">
+      <div class="tab active" data-mode="image">Ảnh</div>
+      <div class="tab" data-mode="video">Video</div>
+    </div>
+
+    <div class="field">
+      <label>Mô tả (prompt)</label>
+      <textarea id="prompt" placeholder="một ngọn hải đăng dưới cực quang, tranh sơn dầu, chi tiết cao"></textarea>
+    </div>
+    <div class="field">
+      <label>Tránh (negative prompt)</label>
+      <textarea id="negPrompt" style="min-height:50px" placeholder="mờ, méo, chất lượng thấp"></textarea>
+    </div>
+
+    <div class="row2 field">
+      <div>
+        <label>Số bước (steps)</label>
+        <input id="steps" type="number" value="30" min="10" max="60" />
+      </div>
+      <div id="frameField">
+        <label>Số khung hình (video)</label>
+        <input id="frames" type="number" value="25" min="14" max="25" />
+      </div>
+    </div>
+
+    <button class="generate" id="genBtn">Tạo</button>
+    <div class="status" id="statusText"></div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="placeholder">
+      <span class="num">00</span>
+      Kết quả sẽ hiện ở đây<br>sau khi phim được rửa xong.
+    </div>
+  </div>
+</main>
+
+<script>
+  const backendInput = document.getElementById('backendUrl');
+  const connStatus = document.getElementById('connStatus');
+  const tabs = document.querySelectorAll('.tab');
+  const genBtn = document.getElementById('genBtn');
+  const statusText = document.getElementById('statusText');
+  const stage = document.getElementById('stage');
+  const frameField = document.getElementById('frameField');
+
+  let mode = 'image';
+
+  // nhớ lại backend URL đã nhập trước đó (mặc định là dev domain cố định của bạn)
+  backendInput.value = localStorage.getItem('backendUrl') || 'https://unsubtly-chomp-reword.ngrok-free.dev';
+  updateFrameFieldVisibility();
+
+  backendInput.addEventListener('change', async () => {
+    const url = backendInput.value.trim().replace(/\/$/, '');
+    localStorage.setItem('backendUrl', url);
+    if (!url) { connStatus.textContent = 'Chưa kết nối.'; connStatus.className = 'conn-status'; return; }
+    connStatus.textContent = 'Đang kiểm tra kết nối...';
+    connStatus.className = 'conn-status';
+    try {
+      const res = await fetch(url + '/health');
+      if (res.ok) {
+        connStatus.textContent = '● Đã kết nối tới backend.';
+        connStatus.className = 'conn-status ok';
+      } else throw new Error();
+    } catch (e) {
+      connStatus.textContent = '● Không kết nối được. Kiểm tra lại URL và đảm bảo Colab đang chạy.';
+      connStatus.className = 'conn-status bad';
+    }
+  });
+
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      tabs.forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      mode = tab.dataset.mode;
+      updateFrameFieldVisibility();
+    });
+  });
+
+  function updateFrameFieldVisibility() {
+    frameField.style.display = mode === 'video' ? 'block' : 'none';
+  }
+
+  genBtn.addEventListener('click', async () => {
+    const url = backendInput.value.trim().replace(/\/$/, '');
+    const prompt = document.getElementById('prompt').value.trim();
+    if (!url) { statusText.textContent = '⚠ Hãy nhập Backend URL trước.'; return; }
+    if (!prompt) { statusText.textContent = '⚠ Hãy nhập mô tả (prompt).'; return; }
+
+    const negative_prompt = document.getElementById('negPrompt').value.trim();
+    const steps = parseInt(document.getElementById('steps').value) || 30;
+
+    genBtn.disabled = true;
+
+    if (mode === 'image') {
+      statusText.textContent = 'Đang rửa ảnh... có thể mất 20–40 giây.';
+      try {
+        const res = await fetch(url + '/generate-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, negative_prompt, steps, width: 1024, height: 1024 })
+        });
+        const data = await res.json();
+        renderImage(data.image_base64);
+        statusText.textContent = '✅ Xong.';
+      } catch (e) {
+        statusText.textContent = '⚠ Lỗi khi tạo ảnh: ' + e.message;
+      }
+    } else {
+      const num_frames = parseInt(document.getElementById('frames').value) || 25;
+      statusText.textContent = 'Đang tạo video... có thể mất 1–3 phút.';
+      try {
+        const res = await fetch(url + '/generate-video', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, negative_prompt, steps, num_frames })
+        });
+        const data = await res.json();
+        renderVideo(data.video_base64);
+        statusText.textContent = '✅ Xong.';
+      } catch (e) {
+        statusText.textContent = '⚠ Lỗi khi tạo video: ' + e.message;
+      }
+    }
+
+    genBtn.disabled = false;
+  });
+
+  function renderImage(b64) {
+    stage.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = 'data:image/png;base64,' + b64;
+    img.className = 'developing';
+    stage.appendChild(img);
+    addDownload('data:image/png;base64,' + b64, 'anh.png');
+  }
+
+  function renderVideo(b64) {
+    stage.innerHTML = '';
+    const video = document.createElement('video');
+    video.src = 'data:video/mp4;base64,' + b64;
+    video.controls = true;
+    video.autoplay = true;
+    video.loop = true;
+    video.className = 'developing';
+    stage.appendChild(video);
+    addDownload('data:video/mp4;base64,' + b64, 'video.mp4');
+  }
+
+  function addDownload(href, filename) {
+    const wrap = document.createElement('div');
+    wrap.style.position = 'absolute';
+    wrap.style.bottom = '14px';
+    wrap.style.right = '14px';
+    const a = document.createElement('a');
+    a.href = href; a.download = filename; a.className = 'download-link'; a.textContent = '↓ Tải xuống';
+    wrap.appendChild(a);
+    stage.appendChild(wrap);
+  }
+</script>
+</body>
+</html>
